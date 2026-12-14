@@ -78,12 +78,29 @@ class LocalTimeTrackerRepository implements TimeTrackerRepository {
     return rows.isEmpty ? null : _readTaskSummary(rows.first);
   }
 
+  /// 查询与指定时间范围存在交集的计时记录所属主任务。
   @override
-  Future<List<WorkTaskSummary>> getExportableTaskSummaries() async {
-    final List<String> taskIds = await getTaskIds(
-      query: '',
-      status: null,
+  Future<List<WorkTaskSummary>> getExportableTaskSummaries({
+    required DateTime rangeStartAt,
+    required DateTime rangeEndAt,
+  }) async {
+    if (!rangeEndAt.isAfter(rangeStartAt)) {
+      return <WorkTaskSummary>[];
+    }
+    final Database database = await _databaseService.database;
+    final int rangeStartTimestamp = _toTimestamp(rangeStartAt);
+    final int rangeEndTimestamp = _toTimestamp(rangeEndAt);
+    final List<Map<String, Object?>> rows = await database.rawQuery(
+      _exportableTaskIdsSql,
+      <Object?>[
+        rangeEndTimestamp,
+        rangeEndTimestamp,
+        rangeStartTimestamp,
+      ],
     );
+    final List<String> taskIds = rows
+        .map((Map<String, Object?> row) => row['task_id']! as String)
+        .toList(growable: false);
     final List<WorkTaskSummary> tasks = <WorkTaskSummary>[];
     for (final String taskId in taskIds) {
       final WorkTaskSummary? task = await getTaskSummary(taskId);
@@ -950,12 +967,22 @@ class LocalTimeTrackerRepository implements TimeTrackerRepository {
         ELSE MIN(COALESCE(e.ended_at, ?), ?) - MAX(e.started_at, ?) END / 1000 AS INTEGER), 0)
         AS entry_seconds
     FROM tasks t
-    LEFT JOIN subtasks s ON s.task_id = t.id
-    LEFT JOIN time_entries e ON e.subtask_id = s.id
+    INNER JOIN subtasks s ON s.task_id = t.id
+    INNER JOIN time_entries e ON e.subtask_id = s.id
       AND e.started_at < ?
       AND COALESCE(e.ended_at, ?) > ?
     WHERE t.id = ?
     ORDER BY s.sort_order ASC, s.created_at DESC, s.id DESC,
       e.started_at ASC, e.id ASC
+  ''';
+
+  static const String _exportableTaskIdsSql = '''
+    SELECT DISTINCT t.id AS task_id
+    FROM tasks t
+    INNER JOIN subtasks s ON s.task_id = t.id
+    INNER JOIN time_entries e ON e.subtask_id = s.id
+    WHERE e.started_at < ?
+      AND COALESCE(e.ended_at, ?) > ?
+    ORDER BY t.sort_order ASC, t.created_at DESC, t.id DESC
   ''';
 }

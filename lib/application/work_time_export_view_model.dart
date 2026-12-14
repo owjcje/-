@@ -8,6 +8,7 @@ import 'package:work_time_tracker/domain/repositories/time_tracker_repository.da
 
 /// 协调导出数据读取、Excel 生成和保存结果反馈。
 class WorkTimeExportViewModel extends StateNotifier<ItemActionState> {
+  /// 创建协调导出任务查询与 Excel 保存流程的视图模型。
   WorkTimeExportViewModel({
     required TimeTrackerRepository repository,
     required WorkTimeExportService exportService,
@@ -18,9 +19,19 @@ class WorkTimeExportViewModel extends StateNotifier<ItemActionState> {
   final TimeTrackerRepository _repository;
   final WorkTimeExportService _exportService;
 
-  Future<List<WorkTaskSummary>> loadTaskOptions() async {
+  /// 加载指定日期范围内存在计时记录的导出任务选项。
+  Future<List<WorkTaskSummary>> loadTaskOptions({
+    required DateTime startDate,
+    required DateTime endDate,
+  }) async {
+    if (endDate.isBefore(startDate)) {
+      return <WorkTaskSummary>[];
+    }
     try {
-      return await _repository.getExportableTaskSummaries();
+      return await _repository.getExportableTaskSummaries(
+        rangeStartAt: _buildStartAt(startDate),
+        rangeEndAt: _buildEffectiveEndAt(endDate),
+      );
     } on Object catch (error, stackTrace) {
       debugPrint('加载可导出主任务失败：$error');
       debugPrintStack(stackTrace: stackTrace);
@@ -31,6 +42,7 @@ class WorkTimeExportViewModel extends StateNotifier<ItemActionState> {
     }
   }
 
+  /// 读取选中任务的范围内计时数据并导出为 Excel 文件。
   Future<String?> export({
     required List<String> taskIds,
     required DateTime startDate,
@@ -68,10 +80,12 @@ class WorkTimeExportViewModel extends StateNotifier<ItemActionState> {
     }
   }
 
+  /// 将日期转换为当天起始时刻，作为计时范围的下界。
   DateTime _buildStartAt(DateTime date) {
     return DateTime(date.year, date.month, date.day);
   }
 
+  /// 将日期转换为下一天起始时刻，并限制当天范围不超过当前时刻。
   DateTime _buildEffectiveEndAt(DateTime date) {
     final DateTime rangeEndAt = DateTime(date.year, date.month, date.day + 1);
     final DateTime now = DateTime.now();

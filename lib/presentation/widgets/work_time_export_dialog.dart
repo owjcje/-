@@ -5,15 +5,22 @@ import 'package:work_time_tracker/l10n/app_localizations.dart';
 
 /// 让用户选择需要写入 Excel 的主任务。
 class WorkTimeExportDialog extends StatefulWidget {
+  /// 创建包含日期范围筛选的导出任务选择弹窗。
   const WorkTimeExportDialog({
     required this.tasks,
     required this.initialSelectedTaskId,
+    required this.loadTaskOptions,
     super.key,
   });
 
   final List<WorkTaskSummary> tasks;
   final String? initialSelectedTaskId;
+  final Future<List<WorkTaskSummary>> Function(
+    DateTime startDate,
+    DateTime endDate,
+  ) loadTaskOptions;
 
+  /// 创建导出任务选择弹窗的状态对象。
   @override
   State<WorkTimeExportDialog> createState() {
     return _WorkTimeExportDialogState();
@@ -23,16 +30,22 @@ class WorkTimeExportDialog extends StatefulWidget {
 class _WorkTimeExportDialogState extends State<WorkTimeExportDialog> {
   late final Set<String> _selectedTaskIds;
   late DateTimeRange _selectedDateRange;
+  late List<WorkTaskSummary> _tasks;
+  bool _isLoadingTasks = false;
 
+  /// 初始化默认日期范围及其可导出的任务选项。
   @override
   void initState() {
     super.initState();
     final String? taskId = widget.initialSelectedTaskId;
     _selectedTaskIds = taskId == null ? <String>{} : <String>{taskId};
+    _tasks = widget.tasks;
     final DateTime today = DateUtils.dateOnly(DateTime.now());
     _selectedDateRange = DateTimeRange(start: today, end: today);
+    _retainSelectableTaskIds();
   }
 
+  /// 构建日期范围和可导出任务选择界面。
   @override
   Widget build(BuildContext context) {
     final AppLocalizations localizations = AppLocalizations.of(context);
@@ -49,7 +62,7 @@ class _WorkTimeExportDialogState extends State<WorkTimeExportDialog> {
             Semantics(
               identifier: 'workTimeExportDialog.dateRangeButton', // 自动化测试用标识：导出日期范围选择按钮
               child: OutlinedButton.icon(
-                onPressed: _selectDateRange,
+                onPressed: _isLoadingTasks ? null : _selectDateRange,
                 icon: const Icon(Icons.date_range_outlined),
                 label: Text(_formatDateRange(context)),
               ),
@@ -60,33 +73,45 @@ class _WorkTimeExportDialogState extends State<WorkTimeExportDialog> {
             Semantics(
               identifier: 'workTimeExportDialog.selectAllButton', // 自动化测试用标识：导出任务全选按钮
               child: TextButton(
-                onPressed: _toggleSelectAll,
+                onPressed: _tasks.isEmpty || _isLoadingTasks
+                    ? null
+                    : _toggleSelectAll,
                 child: Text(
-                  _selectedTaskIds.length == widget.tasks.length
+                  _selectedTaskIds.length == _tasks.length
                       ? localizations.clearSelection
                       : localizations.selectAll,
                 ),
               ),
             ),
             Expanded(
-              child: ListView.builder(
-                itemCount: widget.tasks.length,
-                itemBuilder: (BuildContext context, int index) {
-                  final WorkTaskSummary task = widget.tasks[index];
-                  final bool isSelected = _selectedTaskIds.contains(task.id);
-                  return Semantics(
-                    identifier: 'workTimeExportDialog.taskOption.${task.id}', // 自动化测试用标识：指定主任务导出选项
-                    child: CheckboxListTile(
-                      value: isSelected,
-                      title: Text(task.title),
-                      controlAffinity: ListTileControlAffinity.leading,
-                      onChanged: (bool? value) {
-                        _setTaskSelected(task.id, value ?? false);
+              child: _isLoadingTasks
+                  ? const Center(child: CircularProgressIndicator())
+                  : _tasks.isEmpty
+                  ? Center(
+                      child: Text(
+                        localizations.noTimedTasksInSelectedDateRange,
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: _tasks.length,
+                      itemBuilder: (BuildContext context, int index) {
+                        final WorkTaskSummary task = _tasks[index];
+                        final bool isSelected = _selectedTaskIds.contains(
+                          task.id,
+                        );
+                        return Semantics(
+                          identifier: 'workTimeExportDialog.taskOption.${task.id}', // 自动化测试用标识：指定主任务导出选项
+                          child: CheckboxListTile(
+                            value: isSelected,
+                            title: Text(task.title),
+                            controlAffinity: ListTileControlAffinity.leading,
+                            onChanged: (bool? value) {
+                              _setTaskSelected(task.id, value ?? false);
+                            },
+                          ),
+                        );
                       },
                     ),
-                  );
-                },
-              ),
             ),
           ],
         ),
@@ -110,18 +135,20 @@ class _WorkTimeExportDialogState extends State<WorkTimeExportDialog> {
     );
   }
 
+  /// 切换当前日期范围内全部可导出任务的选中状态。
   void _toggleSelectAll() {
     setState(() {
-      if (_selectedTaskIds.length == widget.tasks.length) {
+      if (_selectedTaskIds.length == _tasks.length) {
         _selectedTaskIds.clear();
         return;
       }
       _selectedTaskIds.addAll(
-        widget.tasks.map((WorkTaskSummary task) => task.id),
+        _tasks.map((WorkTaskSummary task) => task.id),
       );
     });
   }
 
+  /// 更新单个主任务的导出选中状态。
   void _setTaskSelected(String taskId, bool isSelected) {
     setState(() {
       if (isSelected) {
@@ -132,8 +159,9 @@ class _WorkTimeExportDialogState extends State<WorkTimeExportDialog> {
     });
   }
 
+  /// 提交当前日期范围和选中任务的导出请求。
   void _submit() {
-    final List<String> selectedTaskIds = widget.tasks
+    final List<String> selectedTaskIds = _tasks
         .where((WorkTaskSummary task) => _selectedTaskIds.contains(task.id))
         .map((WorkTaskSummary task) => task.id)
         .toList(growable: false);
@@ -146,6 +174,7 @@ class _WorkTimeExportDialogState extends State<WorkTimeExportDialog> {
     );
   }
 
+  /// 选择日期范围后刷新存在计时记录的任务选项。
   Future<void> _selectDateRange() async {
     final DateTime today = DateUtils.dateOnly(DateTime.now());
     final DateTimeRange? selectedRange = await showDateRangePicker(
@@ -159,10 +188,31 @@ class _WorkTimeExportDialogState extends State<WorkTimeExportDialog> {
       return;
     }
     setState(() {
+      _isLoadingTasks = true;
+    });
+    final List<WorkTaskSummary> tasks = await widget.loadTaskOptions(
+      selectedRange.start,
+      selectedRange.end,
+    );
+    if (!mounted) {
+      return;
+    }
+    setState(() {
       _selectedDateRange = selectedRange;
+      _tasks = tasks;
+      _retainSelectableTaskIds();
+      _isLoadingTasks = false;
     });
   }
 
+  /// 移除不属于当前日期范围任务列表的已选任务。
+  void _retainSelectableTaskIds() {
+    _selectedTaskIds.retainAll(
+      _tasks.map((WorkTaskSummary task) => task.id).toSet(),
+    );
+  }
+
+  /// 格式化当前选择的导出日期范围。
   String _formatDateRange(BuildContext context) {
     final MaterialLocalizations localizations = MaterialLocalizations.of(context);
     final String startDate = localizations.formatShortDate(_selectedDateRange.start);

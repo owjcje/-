@@ -46,6 +46,9 @@ class AppLocalizations {
   String get exportCompleted => 'Excel 已导出';
   String get exportFailed => '导出失败，请重试';
   String get noTasksAvailableForExport => '没有可导出的主任务';
+
+  /// 提示当前日期范围没有可导出的计时任务。
+  String get noTimedTasksInSelectedDateRange => '所选日期范围内没有计时任务';
   String get exportSummarySheetName => '任务汇总';
   String get exportDetailSheetName => '子任务明细';
   String get exportTaskColumn => '主任务';

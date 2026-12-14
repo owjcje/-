@@ -21,7 +21,11 @@ abstract interface class TimeTrackerRepository {
 
   Future<WorkTaskSummary?> getTaskSummary(String taskId);
 
-  Future<List<WorkTaskSummary>> getExportableTaskSummaries();
+  /// 查询在指定时间范围内存在计时记录的主任务。
+  Future<List<WorkTaskSummary>> getExportableTaskSummaries({
+    required DateTime rangeStartAt,
+    required DateTime rangeEndAt,
+  });
 
   Future<List<WorkTimeExportTask>> getWorkTimeExportTasks({
     required List<String> taskIds,

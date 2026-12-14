@@ -240,22 +240,20 @@ class _WorkTimeTrackerPageState extends ConsumerState<WorkTimeTrackerPage> {
         .createTask(result.title, result.status);
   }
 
+  /// 打开导出弹窗，并按默认日期范围预加载可导出任务。
   Future<void> _showExportDialog() async {
+    final DateTime today = DateUtils.dateOnly(DateTime.now());
     final List<WorkTaskSummary> tasks = await ref
         .read(workTimeExportViewModelProvider.notifier)
-        .loadTaskOptions();
+        .loadTaskOptions(startDate: today, endDate: today);
     if (!mounted) {
       return;
     }
-    if (tasks.isEmpty) {
-      final ItemActionState exportState = ref.read(
-        workTimeExportViewModelProvider,
-      );
-      _showExportMessage(
-        exportState.errorMessage == null
-            ? AppLocalizations.of(context).noTasksAvailableForExport
-            : AppLocalizations.of(context).exportFailed,
-      );
+    final ItemActionState initialExportState = ref.read(
+      workTimeExportViewModelProvider,
+    );
+    if (tasks.isEmpty && initialExportState.errorMessage != null) {
+      _showExportMessage(AppLocalizations.of(context).exportFailed);
       return;
     }
     final TaskListState taskListState = ref.read(taskListViewModelProvider);
@@ -267,6 +265,11 @@ class _WorkTimeTrackerPageState extends ConsumerState<WorkTimeTrackerPage> {
           child: WorkTimeExportDialog(
             tasks: tasks,
             initialSelectedTaskId: taskListState.selectedTaskId,
+            loadTaskOptions: (DateTime startDate, DateTime endDate) {
+              return ref
+                  .read(workTimeExportViewModelProvider.notifier)
+                  .loadTaskOptions(startDate: startDate, endDate: endDate);
+            },
           ),
         );
       },
