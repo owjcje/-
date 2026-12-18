@@ -52,7 +52,16 @@ class AppLocalizations {
   String get exportSummarySheetName => '任务汇总';
   String get exportDetailSheetName => '子任务明细';
   String get exportTaskColumn => '主任务';
+
+  /// 提供任务汇总中最早计时开始时间的列标题。
+  String get exportTaskStartedAtColumn => '任务开始时间';
+
+  /// 提供任务汇总中最晚计时结束时间的列标题。
+  String get exportTaskLastEndedAtColumn => '最后结束时间';
   String get exportTotalDurationColumn => '累计耗时（时:分:秒）';
+
+  /// 提供任务汇总中小时制耗时换算的列标题。
+  String get exportConvertedDurationColumn => '时间换算（h）';
   String get exportSubtaskCountColumn => '子任务数量';
   String get exportSubtaskColumn => '子任务';
   String get exportSubtaskNoteColumn => '备注';

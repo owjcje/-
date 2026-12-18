@@ -48,6 +48,7 @@ class WorkTimeExportService {
     return saveLocation.path;
   }
 
+  /// 写入包含任务开始与最后结束时间的任务汇总工作表。
   void _writeSummarySheet(
     Sheet sheet,
     List<WorkTimeExportTask> tasks,
@@ -55,19 +56,69 @@ class WorkTimeExportService {
   ) {
     _writeHeader(sheet, <String>[
       labels.taskColumn,
+      labels.taskStartedAtColumn,
+      labels.taskLastEndedAtColumn,
       labels.totalDurationColumn,
+      labels.convertedDurationColumn,
       labels.subtaskCountColumn,
     ]);
     for (final WorkTimeExportTask task in tasks) {
       sheet.appendRow(<CellValue>[
         TextCellValue(task.title),
+        _buildDateTimeCellValue(
+          _getTaskFirstStartedAt(task),
+          labels.emptyValue,
+        ),
+        _buildDateTimeCellValue(_getTaskLastEndedAt(task), labels.emptyValue),
         TextCellValue(_buildDurationText(task.completedSeconds)),
+        TextCellValue(_buildHoursText(task.completedSeconds)),
         IntCellValue(task.subtasks.length),
       ]);
     }
     sheet.setColumnWidth(0, 30);
     sheet.setColumnWidth(1, 22);
-    sheet.setColumnWidth(2, 14);
+    sheet.setColumnWidth(2, 22);
+    sheet.setColumnWidth(3, 22);
+    sheet.setColumnWidth(4, 18);
+    sheet.setColumnWidth(5, 14);
+  }
+
+  /// 获取主任务全部已导出子任务计时段中的最早开始时间。
+  DateTime? _getTaskFirstStartedAt(WorkTimeExportTask task) {
+    DateTime? firstStartedAt;
+    for (final WorkTimeExportSubtask subtask in task.subtasks) {
+      final DateTime? subtaskStartedAt = subtask.firstStartedAt;
+      if (subtaskStartedAt == null ||
+          (firstStartedAt != null && !subtaskStartedAt.isBefore(firstStartedAt))) {
+        continue;
+      }
+      firstStartedAt = subtaskStartedAt;
+    }
+    return firstStartedAt;
+  }
+
+  /// 获取主任务全部已导出子任务计时段中的最晚结束时间。
+  DateTime? _getTaskLastEndedAt(WorkTimeExportTask task) {
+    DateTime? lastEndedAt;
+    for (final WorkTimeExportSubtask subtask in task.subtasks) {
+      final DateTime? subtaskEndedAt = subtask.lastEndedAt;
+      if (subtaskEndedAt == null ||
+          (lastEndedAt != null && !subtaskEndedAt.isAfter(lastEndedAt))) {
+        continue;
+      }
+      lastEndedAt = subtaskEndedAt;
+    }
+    return lastEndedAt;
+  }
+
+  /// 将累计秒数换算为小时并移除无意义的小数末尾零。
+  String _buildHoursText(int totalSeconds) {
+    final double totalHours = (totalSeconds < 0 ? 0 : totalSeconds) / 3600;
+    final String fixedHours = totalHours.toStringAsFixed(2);
+    final String convertedHours = fixedHours
+        .replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '');
+    return '${convertedHours}h';
   }
 
   void _writeDetailSheet(
@@ -208,11 +259,15 @@ class WorkTimeExportService {
 
 /// 承载 Excel 工作表及列标题的本地化文案。
 class WorkTimeExportLabels {
+  /// 创建 Excel 工作表使用的本地化列标题集合。
   const WorkTimeExportLabels({
     required this.summarySheetName,
     required this.detailSheetName,
     required this.taskColumn,
+    required this.taskStartedAtColumn,
+    required this.taskLastEndedAtColumn,
     required this.totalDurationColumn,
+    required this.convertedDurationColumn,
     required this.subtaskCountColumn,
     required this.subtaskColumn,
     required this.subtaskNoteColumn,
@@ -229,7 +284,10 @@ class WorkTimeExportLabels {
   final String summarySheetName;
   final String detailSheetName;
   final String taskColumn;
+  final String taskStartedAtColumn;
+  final String taskLastEndedAtColumn;
   final String totalDurationColumn;
+  final String convertedDurationColumn;
   final String subtaskCountColumn;
   final String subtaskColumn;
   final String subtaskNoteColumn;

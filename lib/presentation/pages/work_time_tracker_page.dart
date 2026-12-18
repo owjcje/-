@@ -306,6 +306,7 @@ class _WorkTimeTrackerPageState extends ConsumerState<WorkTimeTrackerPage> {
     );
   }
 
+  /// 根据当前语言环境构建 Excel 导出所需的工作表与列标题。
   WorkTimeExportLabels _buildExportLabels(
     AppLocalizations localizations,
   ) {
@@ -313,7 +314,10 @@ class _WorkTimeTrackerPageState extends ConsumerState<WorkTimeTrackerPage> {
       summarySheetName: localizations.exportSummarySheetName,
       detailSheetName: localizations.exportDetailSheetName,
       taskColumn: localizations.exportTaskColumn,
+      taskStartedAtColumn: localizations.exportTaskStartedAtColumn,
+      taskLastEndedAtColumn: localizations.exportTaskLastEndedAtColumn,
       totalDurationColumn: localizations.exportTotalDurationColumn,
+      convertedDurationColumn: localizations.exportConvertedDurationColumn,
       subtaskCountColumn: localizations.exportSubtaskCountColumn,
       subtaskColumn: localizations.exportSubtaskColumn,
       subtaskNoteColumn: localizations.exportSubtaskNoteColumn,
